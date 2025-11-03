@@ -1,65 +1,144 @@
-import Image from "next/image";
+'use client'
+
+import { useState, useEffect } from 'react'
+import {
+  connectWallet,
+  getAccountAndNetwork,
+  readNumber,
+  storeNumber,
+} from '@/lib/eth'
 
 export default function Home() {
+  const [account, setAccount] = useState<string>('')
+  const [chainId, setChainId] = useState<number>(0)
+  const [loading, setLoading] = useState<boolean>(false)
+  const [message, setMessage] = useState<string>('')
+
+  const [currentNumber, setCurrentNumber] = useState<string>('?')
+  const [inputNumber, setInputNumber] = useState<string>('')
+
+  async function fetchCurrentNumber() {
+    try {
+      const num = await readNumber()
+      setCurrentNumber(num)
+    } catch (e: any) {
+      console.error(e)
+      setMessage(`숫자 읽기 실패: ${e.message}`)
+    }
+  }
+
+  async function onConnect() {
+    setLoading(true)
+    setMessage('')
+    try {
+      const addr = await connectWallet()
+      setAccount(addr)
+      const { chainId } = await getAccountAndNetwork()
+      setChainId(chainId)
+      await fetchCurrentNumber()
+    } catch (e: any) {
+      setMessage(`연결 실패: ${e.message}`)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+
+  async function handleStoreNumber() {
+    if (!inputNumber || isNaN(Number(inputNumber))) {
+      setMessage('유효한 숫자를 입력하세요.')
+      return
+    }
+    if (chainId !== 11155111) {
+      setMessage('Sepolia 네트워크로 연결해주세요.')
+      return
+    }
+
+    setLoading(true)
+    setMessage('트랜잭션을 승인해주세요... (메타마스크 확인)')
+    try {
+      const hash = await storeNumber(inputNumber)
+      setMessage(`트랜잭션 전송됨: ${hash} (처리 대기중...)`)
+
+      setTimeout(() => {
+        fetchCurrentNumber()
+        setMessage(`저장 성공! 새 숫자: ${inputNumber}`)
+        setInputNumber('')
+      }, 15000) 
+
+    } catch (e: any) {
+      setMessage(`저장 실패: ${e.message}`)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  
+  useEffect(() => {
+    fetchCurrentNumber()
+  }, [])
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="max-w-xl mx-auto p-8">
+      <h1 className="text-2xl font-bold mb-6">Simple Storage DApp</h1>
+
+      
+      <section className="mb-6 p-4 border rounded-md">
+        <button
+          onClick={onConnect}
+          disabled={loading}
+          className="w-full bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+        >
+          {account ? `연결됨: ${account.substring(0, 6)}...` : '지갑 연결'}
+        </button>
+        {account && (
+          <div className="mt-2 text-sm">
+            네트워크 ID: {chainId} (11155111 = Sepolia)
+          </div>
+        )}
+      </section>
+
+      
+      <section className="mb-6 p-4 border rounded-md">
+        <h2 className="text-lg font-semibold mb-2">
+          블록체인에 저장된 숫자 (Read)
+        </h2>
+        <div className="text-3xl font-mono">{currentNumber}</div>
+        <button
+          onClick={fetchCurrentNumber}
+          disabled={loading}
+          className="mt-2 text-sm text-blue-500 disabled:opacity-50"
+        >
+          새로고침
+        </button>
+      </section>
+
+      
+      <section className="mb-6 p-4 border rounded-md">
+        <h2 className="text-lg font-semibold mb-2">새 숫자 저장하기 (Write)</h2>
+        <input
+          type="number"
+          value={inputNumber}
+          onChange={(e) => setInputNumber(e.target.value)}
+          className="w-full border rounded-md px-3 py-2"
+          placeholder="저장할 숫자 입력"
+          disabled={loading}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+        <button
+          onClick={handleStoreNumber}
+          disabled={loading || !account}
+          className="mt-3 w-full bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 disabled:opacity-50"
+        >
+          {loading ? '저장 중...' : '숫자 저장'}
+        </button>
+      </section>
+
+      
+      {message && (
+        <div className="mt-4 p-3 border rounded-md bg-gray-50 text-sm break-all">
+          {message}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
-  );
+  )
 }
